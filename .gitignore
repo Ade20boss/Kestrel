@@ -1,0 +1,20 @@
+# Compiled test binaries (rebuild with make)
+/test_arena
+/test_dtype
+/test_tensor
+/test_topology
+/test_topology_concurrent
+/test_topology_growth
+/test_topology_oom
+/test_topology_realloc_fail
+*.o
+
+# Local build/test output
+compile_commands.json
+test_output.txt
+
+# Private documents - never push
+*.docx
+*.pdf
+Daniel_Texyn_Kestrel_Handoff.md
+kestrel_handbook.md

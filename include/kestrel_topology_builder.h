@@ -1,6 +1,15 @@
 #ifndef KESTREL_TOPOLOGY_BUILDER_H
 #define KESTREL_TOPOLOGY_BUILDER_H
 
+
+#define KESTREL_DRM_MAJOR_VALUE 226
+#define KESTREL_DRM_MINOR_PRIMARY_RANGE_LOW 0
+#define KESTREL_DRM_MINOR_PRIMARY_RANGE_HIGH 63
+#define KESTREL_DRM_MINOR_RENDER_RANGE_LOW 128
+#define KESTREL_DRM_MINOR_RENDER_RANGE_HIGH 191
+#define KESTREL_DRM_MINOR_OLD_RANGE_LOW 64
+#define KESTREL_DRM_MINOR_OLD_RANGE_HIGH 127
+
 /*
  * KESTREL TOPOLOGY BUILDER -- DISCOVERY OBSERVATION INTERFACE
  *
@@ -260,6 +269,23 @@ typedef struct
  * from render (/dev/dri/renderD<N>) nodes. major/minor are the Linux
  * device numbers; they are NOT a pathname, GPU UUID or PCI address.
  * One GPU may have both a primary and a render node.
+ *
+ * Validation (registration checks the numbers only; it never touches
+ * the filesystem):
+ *   - node_kind must be PRIMARY or RENDER.
+ *   - major must be 226, the device number Linux reserves for DRM.
+ *   - minor 0..63     must be PRIMARY.
+ *   - minor 64..127   is rejected (legacy control-node range, removed
+ *                     from the kernel).
+ *   - minor 128..191  must be RENDER.
+ *   - minor >= 192    is accepted with the supplied node_kind. Newer
+ *                     kernels hand out these "extended" minors in
+ *                     creation order once the classic ranges are full,
+ *                     so the number no longer implies the node kind.
+ *
+ * Devices without a /dev/dri node (CPUs, accelerators exposed through
+ * /dev/accel) carry no DRM locator. A /dev/accel node is not a DRM
+ * locator and would need its own locator kind.
  */
 typedef struct
 {
@@ -532,6 +558,8 @@ kestrel_status_t kestrel_topology_builder_register_source(kestrel_topology_build
  * Create P<n>, a PHYSICAL hardware observation from an existing source.
  * The descriptor is copied; output_id receives the new P ID on success.
  * A GPU discovered via another source is ANOTHER observation for now.
+ *
+ * Only LINUX_SYSFS, NVML, HOST_CPU and X86_CPUID are able to register physical observations
  */
 kestrel_status_t kestrel_topology_builder_register_physical_observation(
     kestrel_topology_builder_t *builder,
@@ -667,15 +695,24 @@ kestrel_status_t kestrel_topology_builder_register_execution_memory(
     kestrel_execution_observation_id_t execution_id,
     kestrel_memory_observation_id_t memory_observation_id);
 
-
 /* ================================================================
  * 10. PHYSICAL / EXECUTION DEVICE LOCATOR EVIDENCE
  * ================================================================ */
 
 /*
  * Attach a PCI BDF or DRM node locator to physical observation P<n>.
- * The locator identifies a source-reported address/reference, NOT a
- * globally unique physical-resource identity. No deduplication occurs.
+ *
+ * A locator identifies a source-reported address/reference, NOT a
+ * globally unique physical-resource identity.
+ *
+ * Exact duplicate registrations are idempotent:
+ * If the same reporting source has already registered the same locator
+ * for the same physical observation, return KESTREL_STATUS_SUCCESS
+ * without appending another record.
+ *
+ * Identical locators belonging to different observations or reporting
+ * sources remain separate evidence records. Equal locator values do
+ * NOT establish physical-resource identity or imply reconciliation.
  */
 kestrel_status_t kestrel_topology_builder_register_physical_locator(
     kestrel_topology_builder_t *builder,
@@ -686,7 +723,16 @@ kestrel_status_t kestrel_topology_builder_register_physical_locator(
 
 /*
  * Attach a PCI BDF or DRM node locator to execution observation E<n>.
- * P and E may report an equal PCI address yet remain distinct records.
+ *
+ * Exact duplicate registrations for the same reporting source,
+ * execution observation, and locator are idempotent.
+ *
+ * Equal locator values across different execution observations remain
+ * separate evidence records.
+ *
+ * Physical and execution observations may report an equal PCI address
+ * while remaining distinct records in separate observation namespaces.
+ * Locator equality alone does NOT establish resource identity.
  */
 kestrel_status_t kestrel_topology_builder_register_execution_locator(
     kestrel_topology_builder_t *builder,
@@ -698,6 +744,7 @@ kestrel_status_t kestrel_topology_builder_register_execution_locator(
 /* ================================================================
  * 11. MEMORY IDENTITY EVIDENCE
  * ================================================================ */
+
 /*
  * Attach a source-reported IDENTITY to memory observation M<n>.
  * Approved memory ID kinds are NVDIMM namespace UUID and persistent CXL
@@ -718,17 +765,28 @@ kestrel_status_t kestrel_topology_builder_register_memory_identity(kestrel_topol
 /* ================================================================
  * 12. MEMORY LOCATOR EVIDENCE
  * ================================================================ */
+
 /*
  * Attach a NUMA/CXL/Vulkan/Level Zero LOCATOR to memory observation M<n>.
  * The memory observation is the owner, passed as observation_owner.
+ *
  * For Vulkan/Level Zero, locator_descriptor->value.address.device_scoped
  * additionally provides the execution E whose API enumeration defines
  * the index. E must already exist and belong to reporting_source_id.
  *
  * Example: owner M1, kind VULKAN_HEAP, scope E1, index 0 means
  * "M1 was reported as heap 0 when Vulkan execution target E1 was queried".
+ *
  * It does NOT automatically assert exclusive ownership/access or identity.
  * Linux NUMA/CXL locator values do not carry an execution scope.
+ *
+ * Exact duplicate registrations are idempotent:
+ * The reporting source, memory observation, locator kind, and locator
+ * value must match. Device-scoped locators also require the same
+ * execution observation scope and index.
+ *
+ * Identical locator values reported for different memory observations
+ * or by different sources remain separate evidence records.
  */
 kestrel_status_t kestrel_topology_builder_register_memory_locator(
     kestrel_topology_builder_t *builder,

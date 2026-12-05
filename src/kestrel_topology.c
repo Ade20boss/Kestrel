@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+
 static atomic_bool is_builder_active = false;
 
 #ifdef KESTREL_TEST_FAIL_FIRST_BUILDER_ALLOC
@@ -311,9 +312,7 @@ static growth_output kestrel_growth_helper(void *data, size_t current_cap, size_
     {
         if (required_count > SIZE_MAX - (required_count / 4))
         {
-            growth_result.status = KESTREL_STATUS_INVALID_ARGUMENT;
-            growth_result.data = NULL;
-            growth_result.capacity = 0;
+            growth_result.status = KESTREL_STATUS_LIMIT_EXCEEDED;
             return growth_result;
         }
         new_cap = required_count + (required_count / 4);
@@ -321,9 +320,7 @@ static growth_output kestrel_growth_helper(void *data, size_t current_cap, size_
 
     if (new_cap > (SIZE_MAX / element_size))
     {
-        growth_result.status = KESTREL_STATUS_INVALID_ARGUMENT;
-        growth_result.data = NULL;
-        growth_result.capacity = 0;
+        growth_result.status = KESTREL_STATUS_LIMIT_EXCEEDED;
         return growth_result;
     }
 
@@ -666,11 +663,17 @@ kestrel_status_t kestrel_topology_builder_register_source(kestrel_topology_build
                                                           kestrel_discovery_source_id_t *source_id)
 
 {
-    if (builder == NULL || source_id == NULL || source_descriptor == NULL)
+    if (source_id == NULL)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
 
+    source_id->value = 0;
+
+    if (builder == NULL || source_descriptor == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
 
     if (kestrel_source_kind_is_valid(source_descriptor->kind) == false)
     {
@@ -682,7 +685,7 @@ kestrel_status_t kestrel_topology_builder_register_source(kestrel_topology_build
 
     if (cache_count == SIZE_MAX || cache_count >= UINT32_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     for (size_t i = 0; i < cache_count; i++)
@@ -727,13 +730,28 @@ kestrel_status_t kestrel_topology_builder_register_physical_observation(
     kestrel_physical_observation_id_t *output_id)
 {
 
-    if (builder == NULL || output_id == NULL || physical_descriptor == NULL)
+    if (output_id == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    output_id->value = 0;
+
+    if (builder == NULL || physical_descriptor == NULL)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
 
 
     if (reporting_source_id.value == 0 || reporting_source_id.value > builder->sources_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_discovery_source_kind_t source_kind = builder->sources_store.data[reporting_source_id.value - 1].kind;
+
+    if (source_kind != KESTREL_DISCOVERY_SOURCE_LINUX_SYSFS && source_kind != KESTREL_DISCOVERY_SOURCE_NVIDIA_NVML &&
+        source_kind != KESTREL_DISCOVERY_SOURCE_HOST_CPU && source_kind != KESTREL_DISCOVERY_SOURCE_X86_CPUID)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
@@ -748,7 +766,7 @@ kestrel_status_t kestrel_topology_builder_register_physical_observation(
 
     if (cache_count == SIZE_MAX || cache_count >= UINT32_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     size_t required_count = cache_count + 1;
@@ -786,10 +804,18 @@ kestrel_status_t kestrel_topology_builder_register_execution_observation(
     const kestrel_execution_observation_descriptor_t *execution_descriptor,
     kestrel_execution_observation_id_t *output_id)
 {
-    if (builder == NULL || output_id == NULL || execution_descriptor == NULL)
+    if (output_id == NULL)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
+
+    output_id->value = 0;
+
+    if (builder == NULL || execution_descriptor == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
 
     if ((reporting_source_id.value == 0 || reporting_source_id.value > builder->sources_store.count))
     {
@@ -805,7 +831,7 @@ kestrel_status_t kestrel_topology_builder_register_execution_observation(
 
     if (cache_count == SIZE_MAX || cache_count >= UINT32_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
 
@@ -843,7 +869,14 @@ kestrel_status_t kestrel_topology_builder_register_memory_observation(
     const kestrel_memory_observation_descriptor_t *memory_descriptor,
     kestrel_memory_observation_id_t *output_id)
 {
-    if (builder == NULL || output_id == NULL || memory_descriptor == NULL)
+    if (output_id == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    output_id->value = 0;
+
+    if (builder == NULL || memory_descriptor == NULL)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
@@ -862,7 +895,7 @@ kestrel_status_t kestrel_topology_builder_register_memory_observation(
 
     if (cache_count == SIZE_MAX || cache_count >= UINT32_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
 
@@ -899,7 +932,14 @@ kestrel_status_t kestrel_topology_builder_register_backend_observation(
     const kestrel_backend_observation_descriptor_t *backend_descriptor,
     kestrel_backend_observation_id_t *output_id)
 {
-    if (builder == NULL || output_id == NULL || backend_descriptor == NULL)
+    if (output_id == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    output_id->value = 0;
+
+    if (builder == NULL || backend_descriptor == NULL)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
@@ -935,7 +975,7 @@ kestrel_status_t kestrel_topology_builder_register_backend_observation(
 
     if (cache_count == SIZE_MAX || cache_count >= UINT32_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     size_t required_count = cache_count + 1;
@@ -998,6 +1038,23 @@ static bool kestrel_nvml_uuid_text_is_valid(const uint8_t *bytes, uint8_t length
     return true;
 }
 
+static bool kestrel_uuid_is_nonzero(const uint8_t *bytes, size_t length)
+{
+    if (bytes == NULL)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < length; i++)
+    {
+        if (bytes[i] != 0)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 static bool kestrel_identity_is_valid(const kestrel_identity_value_t *identity)
 {
@@ -1005,7 +1062,6 @@ static bool kestrel_identity_is_valid(const kestrel_identity_value_t *identity)
     {
         return false;
     }
-
 
     if (identity->length == 0 || identity->length > KESTREL_MAX_IDENTITY_BYTES)
     {
@@ -1017,14 +1073,45 @@ static bool kestrel_identity_is_valid(const kestrel_identity_value_t *identity)
     case KESTREL_IDENTITY_KIND_CUDA_DEVICE_UUID:
     case KESTREL_IDENTITY_KIND_VULKAN_DEVICE_UUID:
     case KESTREL_IDENTITY_KIND_LEVEL_ZERO_DEVICE_UUID:
+        return identity->length == 16;
+
     case KESTREL_IDENTITY_KIND_NVDIMM_NAMESPACE_UUID:
     case KESTREL_IDENTITY_KIND_CXL_PERSISTENT_REGION_UUID:
-        return identity->length == 16;
+        return identity->length == 16 && kestrel_uuid_is_nonzero(identity->bytes, 16);
+
     case KESTREL_IDENTITY_KIND_NVIDIA_GPU_UUID:
         return kestrel_nvml_uuid_text_is_valid(identity->bytes, identity->length, "GPU-");
 
     case KESTREL_IDENTITY_KIND_NVIDIA_MIG_UUID:
         return kestrel_nvml_uuid_text_is_valid(identity->bytes, identity->length, "MIG-");
+
+    default:
+        return false;
+    }
+}
+
+static bool kestrel_identity_source_kind_is_valid(kestrel_identity_kind_t identity_kind,
+                                                  kestrel_discovery_source_kind_t source_kind)
+{
+    switch (identity_kind)
+    {
+    case KESTREL_IDENTITY_KIND_NVIDIA_GPU_UUID:
+    case KESTREL_IDENTITY_KIND_NVIDIA_MIG_UUID:
+        return source_kind == KESTREL_DISCOVERY_SOURCE_NVIDIA_NVML;
+
+    case KESTREL_IDENTITY_KIND_CUDA_DEVICE_UUID:
+        return source_kind == KESTREL_DISCOVERY_SOURCE_CUDA_DRIVER;
+
+    case KESTREL_IDENTITY_KIND_VULKAN_DEVICE_UUID:
+        return source_kind == KESTREL_DISCOVERY_SOURCE_VULKAN;
+
+    case KESTREL_IDENTITY_KIND_LEVEL_ZERO_DEVICE_UUID:
+        return source_kind == KESTREL_DISCOVERY_SOURCE_LEVEL_ZERO;
+
+    case KESTREL_IDENTITY_KIND_NVDIMM_NAMESPACE_UUID:
+    case KESTREL_IDENTITY_KIND_CXL_PERSISTENT_REGION_UUID:
+        return source_kind == KESTREL_DISCOVERY_SOURCE_LINUX_SYSFS;
+
     default:
         return false;
     }
@@ -1063,17 +1150,25 @@ kestrel_status_t kestrel_topology_builder_register_physical_identity(
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
 
+    kestrel_discovery_source_kind_t source_kind = builder->sources_store.data[reporting_source_id.value - 1].kind;
+
+    if (!kestrel_identity_source_kind_is_valid(identity->identity_kind, source_kind))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
     if (identity->identity_kind != KESTREL_IDENTITY_KIND_NVIDIA_GPU_UUID)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
 
-    if (builder->physical_observation_store.data[observation_owner.value - 1].description.compute_class !=
-        KESTREL_COMPUTE_CLASS_GPU)
+    kestrel_compute_class_t compute_class =
+        builder->physical_observation_store.data[observation_owner.value - 1].description.compute_class;
+
+    if (compute_class != KESTREL_COMPUTE_CLASS_GPU && compute_class != KESTREL_COMPUTE_CLASS_UNKNOWN)
     {
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
-
 
     size_t cache_count = builder->physical_identity_store.count;
 
@@ -1094,7 +1189,7 @@ kestrel_status_t kestrel_topology_builder_register_physical_identity(
 
     if (cache_count == SIZE_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     size_t required_count = cache_count + 1;
@@ -1168,6 +1263,13 @@ kestrel_status_t kestrel_topology_builder_register_execution_identity(
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
 
+    kestrel_discovery_source_kind_t source_kind = builder->sources_store.data[reporting_source_id.value - 1].kind;
+
+    if (!kestrel_identity_source_kind_is_valid(identity->identity_kind, source_kind))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
     switch (identity->identity_kind)
     {
     case KESTREL_IDENTITY_KIND_CUDA_DEVICE_UUID:
@@ -1195,10 +1297,24 @@ kestrel_status_t kestrel_topology_builder_register_execution_identity(
 
     size_t cache_count = builder->execution_identity_store.count;
 
+    for (size_t i = 0; i < cache_count; i++)
+    {
+        const kestrel_execution_identity_obs_obj *existing = &builder->execution_identity_store.data[i];
+
+        if (existing->reporting_source.value == reporting_source_id.value &&
+            existing->observation_id.value == observation_owner.value &&
+            existing->identity.identity_kind == identity->identity_kind &&
+            existing->identity.length == identity->length &&
+            memcmp(existing->identity.bytes, identity->bytes, identity->length) == 0)
+        {
+            return KESTREL_STATUS_SUCCESS;
+        }
+    }
+
 
     if (cache_count == SIZE_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     size_t required_count = cache_count + 1;
@@ -1268,6 +1384,13 @@ kestrel_status_t kestrel_topology_builder_register_memory_identity(kestrel_topol
         return KESTREL_STATUS_INVALID_ARGUMENT;
     }
 
+    kestrel_discovery_source_kind_t source_kind = builder->sources_store.data[reporting_source_id.value - 1].kind;
+
+    if (!kestrel_identity_source_kind_is_valid(identity->identity_kind, source_kind))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
 
     switch (identity->identity_kind)
     {
@@ -1282,10 +1405,24 @@ kestrel_status_t kestrel_topology_builder_register_memory_identity(kestrel_topol
 
     size_t cache_count = builder->memory_identity_store.count;
 
+    for (size_t i = 0; i < cache_count; i++)
+    {
+        const kestrel_memory_identity_obs_obj *existing = &builder->memory_identity_store.data[i];
+
+        if (existing->reporting_source.value == reporting_source_id.value &&
+            existing->observation_id.value == observation_owner.value &&
+            existing->identity.identity_kind == identity->identity_kind &&
+            existing->identity.length == identity->length &&
+            memcmp(existing->identity.bytes, identity->bytes, identity->length) == 0)
+        {
+            return KESTREL_STATUS_SUCCESS;
+        }
+    }
+
 
     if (cache_count == SIZE_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     size_t required_count = cache_count + 1;
@@ -1402,7 +1539,7 @@ kestrel_status_t kestrel_topology_builder_register_backing(kestrel_topology_buil
 
     if (cache_count == SIZE_MAX)
     {
-        return KESTREL_STATUS_INVALID_STATE;
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
     }
 
     size_t required_count = cache_count + 1;
@@ -1429,6 +1566,600 @@ kestrel_status_t kestrel_topology_builder_register_backing(kestrel_topology_buil
     return KESTREL_STATUS_SUCCESS;
 }
 
+
+kestrel_status_t kestrel_topology_builder_register_subtarget(kestrel_topology_builder_t *builder,
+                                                             kestrel_discovery_source_id_t reporting_source_id,
+                                                             kestrel_execution_observation_id_t child_execution_id,
+                                                             kestrel_execution_observation_id_t parent_execution_id)
+{
+    if (builder == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (reporting_source_id.value == 0 || reporting_source_id.value > builder->sources_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+
+    if (child_execution_id.value == 0 || child_execution_id.value > builder->execution_observation_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (parent_execution_id.value == 0 || parent_execution_id.value > builder->execution_observation_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+
+    kestrel_discovery_source_id_t child_source =
+        builder->execution_observation_store.data[child_execution_id.value - 1].reporting_source;
+
+    kestrel_discovery_source_id_t parent_source =
+        builder->execution_observation_store.data[parent_execution_id.value - 1].reporting_source;
+
+    if (child_source.value != reporting_source_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (parent_source.value != reporting_source_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (child_execution_id.value == parent_execution_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_compute_class_t child_class =
+        builder->execution_observation_store.data[child_execution_id.value - 1].description.compute_class;
+
+    kestrel_compute_class_t parent_class =
+        builder->execution_observation_store.data[parent_execution_id.value - 1].description.compute_class;
+
+
+    if (parent_class != KESTREL_COMPUTE_CLASS_UNKNOWN && child_class != KESTREL_COMPUTE_CLASS_UNKNOWN &&
+        parent_class != child_class)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+
+    size_t cache_count = builder->subtarget_relationship_store.count;
+    kestrel_subtarget_obs_obj obj_to_insert;
+
+
+    obj_to_insert.child_id = child_execution_id;
+    obj_to_insert.parent_id = parent_execution_id;
+    obj_to_insert.reporting_source = reporting_source_id;
+
+    for (size_t i = 0; i < cache_count; i++)
+    {
+        const kestrel_subtarget_obs_obj *existing = &builder->subtarget_relationship_store.data[i];
+
+        if (existing->reporting_source.value == reporting_source_id.value &&
+            existing->child_id.value == child_execution_id.value &&
+            existing->parent_id.value == parent_execution_id.value)
+        {
+            return KESTREL_STATUS_SUCCESS;
+        }
+    }
+
+    if (cache_count == SIZE_MAX)
+    {
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
+    }
+
+    size_t required_count = cache_count + 1;
+
+
+    growth_output result = kestrel_growth_helper(builder->subtarget_relationship_store.data,
+                                                 builder->subtarget_relationship_store.capacity,
+                                                 required_count,
+                                                 sizeof(kestrel_subtarget_obs_obj));
+
+
+    if (result.status != KESTREL_STATUS_SUCCESS)
+    {
+        return result.status;
+    }
+
+    builder->subtarget_relationship_store.data = result.data;
+    builder->subtarget_relationship_store.capacity = result.capacity;
+
+    builder->subtarget_relationship_store.data[builder->subtarget_relationship_store.count] = obj_to_insert;
+
+    builder->subtarget_relationship_store.count = required_count;
+
+    return KESTREL_STATUS_SUCCESS;
+}
+
+
+kestrel_status_t kestrel_topology_builder_register_execution_memory(
+    kestrel_topology_builder_t *builder,
+    kestrel_discovery_source_id_t reporting_source_id,
+    kestrel_execution_observation_id_t execution_id,
+    kestrel_memory_observation_id_t memory_observation_id)
+{
+    if (builder == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (reporting_source_id.value == 0 || reporting_source_id.value > builder->sources_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (execution_id.value == 0 || execution_id.value > builder->execution_observation_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (memory_observation_id.value == 0 || memory_observation_id.value > builder->memory_observation_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_discovery_source_id_t execution_source =
+        builder->execution_observation_store.data[execution_id.value - 1].reporting_source;
+
+    kestrel_discovery_source_id_t memory_source =
+        builder->memory_observation_store.data[memory_observation_id.value - 1].reporting_source;
+
+    if (execution_source.value != reporting_source_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (memory_source.value != reporting_source_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+
+    size_t cache_count = builder->execution_memory_store.count;
+    kestrel_execution_mem_obs_obj obj_to_insert;
+
+
+    obj_to_insert.execution_id = execution_id;
+    obj_to_insert.memory_id = memory_observation_id;
+    obj_to_insert.reporting_source = reporting_source_id;
+
+    for (size_t i = 0; i < cache_count; i++)
+    {
+        const kestrel_execution_mem_obs_obj *existing = &builder->execution_memory_store.data[i];
+
+        if (existing->reporting_source.value == reporting_source_id.value &&
+            existing->memory_id.value == memory_observation_id.value &&
+            existing->execution_id.value == execution_id.value)
+        {
+            return KESTREL_STATUS_SUCCESS;
+        }
+    }
+
+    if (cache_count == SIZE_MAX)
+    {
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
+    }
+
+    size_t required_count = cache_count + 1;
+
+
+    growth_output result = kestrel_growth_helper(builder->execution_memory_store.data,
+                                                 builder->execution_memory_store.capacity,
+                                                 required_count,
+                                                 sizeof(kestrel_execution_mem_obs_obj));
+
+
+    if (result.status != KESTREL_STATUS_SUCCESS)
+    {
+        return result.status;
+    }
+
+    builder->execution_memory_store.data = result.data;
+    builder->execution_memory_store.capacity = result.capacity;
+
+    builder->execution_memory_store.data[builder->execution_memory_store.count] = obj_to_insert;
+
+    builder->execution_memory_store.count = required_count;
+
+    return KESTREL_STATUS_SUCCESS;
+}
+
+static bool kestrel_locator_value_is_valid(const kestrel_locator_value_t *locator_descriptor)
+{
+    if (locator_descriptor == NULL)
+    {
+        return false;
+    }
+
+    switch (locator_descriptor->kind)
+    {
+
+    case KESTREL_LOCATOR_KIND_PCI_BDF:
+    {
+        const kestrel_pci_bdf_locator_t pci_locator = locator_descriptor->address.pci_bdf_locator;
+        if (pci_locator.device > 31 || pci_locator.function > 7)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    case KESTREL_LOCATOR_KIND_LINUX_DRM_DEVICE:
+    {
+        const kestrel_drm_locator_t drm_locator = locator_descriptor->address.drm_locator;
+        if (drm_locator.node_kind != KESTREL_DRM_NODE_KIND_PRIMARY &&
+            drm_locator.node_kind != KESTREL_DRM_NODE_KIND_RENDER)
+        {
+            return false;
+        }
+
+        if (drm_locator.major != KESTREL_DRM_MAJOR_VALUE)
+        {
+            return false;
+        }
+
+        if (drm_locator.minor >= KESTREL_DRM_MINOR_OLD_RANGE_LOW &&
+            drm_locator.minor <= KESTREL_DRM_MINOR_OLD_RANGE_HIGH)
+        {
+            return false;
+        }
+
+        if (drm_locator.minor <= KESTREL_DRM_MINOR_PRIMARY_RANGE_HIGH &&
+            drm_locator.node_kind != KESTREL_DRM_NODE_KIND_PRIMARY)
+        {
+            return false;
+        }
+
+        if ((drm_locator.minor >= KESTREL_DRM_MINOR_RENDER_RANGE_LOW &&
+             drm_locator.minor <= KESTREL_DRM_MINOR_RENDER_RANGE_HIGH) &&
+            drm_locator.node_kind != KESTREL_DRM_NODE_KIND_RENDER)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    default:
+        return false;
+    }
+}
+
+static bool kestrel_locator_values_equal(const kestrel_locator_value_t *a, const kestrel_locator_value_t *b)
+{
+    if (a->kind == b->kind)
+    {
+        kestrel_locator_kind_t check_kind = a->kind;
+
+        if (check_kind == KESTREL_LOCATOR_KIND_PCI_BDF)
+        {
+            kestrel_pci_bdf_locator_t check_pci_locator = a->address.pci_bdf_locator;
+
+            kestrel_pci_bdf_locator_t new_pci_locator = b->address.pci_bdf_locator;
+
+            if (check_pci_locator.domain == new_pci_locator.domain && check_pci_locator.bus == new_pci_locator.bus &&
+                check_pci_locator.device == new_pci_locator.device &&
+                check_pci_locator.function == new_pci_locator.function)
+            {
+                return true;
+            }
+        }
+
+        if (check_kind == KESTREL_LOCATOR_KIND_LINUX_DRM_DEVICE)
+        {
+            kestrel_drm_locator_t check_drm_locator = a->address.drm_locator;
+
+            kestrel_drm_locator_t new_drm_locator = b->address.drm_locator;
+
+            if (check_drm_locator.node_kind == new_drm_locator.node_kind &&
+                check_drm_locator.major == new_drm_locator.major && check_drm_locator.minor == new_drm_locator.minor)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+static bool kestrel_locator_source_kind_is_valid(kestrel_locator_kind_t locator_kind,
+                                                 kestrel_discovery_source_kind_t source_kind)
+{
+    switch (source_kind)
+    {
+    case KESTREL_DISCOVERY_SOURCE_HOST_CPU:
+        return false;
+    case KESTREL_DISCOVERY_SOURCE_LINUX_SYSFS:
+    case KESTREL_DISCOVERY_SOURCE_VULKAN:
+        return locator_kind == KESTREL_LOCATOR_KIND_PCI_BDF || locator_kind == KESTREL_LOCATOR_KIND_LINUX_DRM_DEVICE;
+    case KESTREL_DISCOVERY_SOURCE_X86_CPUID:
+        return false;
+    case KESTREL_DISCOVERY_SOURCE_CUDA_DRIVER:
+        if (locator_kind == KESTREL_LOCATOR_KIND_PCI_BDF)
+        {
+            return true;
+        }
+        return false;
+    case KESTREL_DISCOVERY_SOURCE_NVIDIA_NVML:
+        if (locator_kind == KESTREL_LOCATOR_KIND_PCI_BDF)
+        {
+            return true;
+        }
+        return false;
+    case KESTREL_DISCOVERY_SOURCE_LEVEL_ZERO:
+        if (locator_kind == KESTREL_LOCATOR_KIND_PCI_BDF)
+        {
+            return true;
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+
+
+kestrel_status_t kestrel_topology_builder_register_physical_locator(
+    kestrel_topology_builder_t *builder,
+    kestrel_discovery_source_id_t reporting_source_id,
+    kestrel_physical_observation_id_t physical_observation_id,
+    const kestrel_physical_locator_descriptor_t *physical_locator_descriptor)
+{
+    if (builder == NULL || physical_locator_descriptor == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (reporting_source_id.value == 0 || reporting_source_id.value > builder->sources_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (physical_observation_id.value == 0 || physical_observation_id.value > builder->physical_observation_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_discovery_source_id_t physical_source =
+        builder->physical_observation_store.data[physical_observation_id.value - 1].reporting_source;
+
+    if (physical_source.value != reporting_source_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if ((!kestrel_locator_value_is_valid(&physical_locator_descriptor->value)))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_discovery_source_kind_t source_kind = builder->sources_store.data[reporting_source_id.value - 1].kind;
+
+    if (!kestrel_locator_source_kind_is_valid(physical_locator_descriptor->value.kind, source_kind))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    size_t cache_count = builder->physical_locator_store.count;
+    kestrel_physical_locator_obs_obj obj_to_insert = {0};
+
+
+    obj_to_insert.description.value.kind = physical_locator_descriptor->value.kind;
+    switch (obj_to_insert.description.value.kind)
+    {
+    case KESTREL_LOCATOR_KIND_PCI_BDF:
+        obj_to_insert.description.value.address.pci_bdf_locator.bus =
+            physical_locator_descriptor->value.address.pci_bdf_locator.bus;
+
+        obj_to_insert.description.value.address.pci_bdf_locator.domain =
+            physical_locator_descriptor->value.address.pci_bdf_locator.domain;
+
+        obj_to_insert.description.value.address.pci_bdf_locator.device =
+            physical_locator_descriptor->value.address.pci_bdf_locator.device;
+
+        obj_to_insert.description.value.address.pci_bdf_locator.function =
+            physical_locator_descriptor->value.address.pci_bdf_locator.function;
+
+        break;
+
+    case KESTREL_LOCATOR_KIND_LINUX_DRM_DEVICE:
+        obj_to_insert.description.value.address.drm_locator.node_kind =
+            physical_locator_descriptor->value.address.drm_locator.node_kind;
+
+        obj_to_insert.description.value.address.drm_locator.major =
+            physical_locator_descriptor->value.address.drm_locator.major;
+
+        obj_to_insert.description.value.address.drm_locator.minor =
+            physical_locator_descriptor->value.address.drm_locator.minor;
+
+        break;
+
+    default:
+        break;
+    }
+
+    obj_to_insert.physical_id = physical_observation_id;
+    obj_to_insert.reporting_source = reporting_source_id;
+
+    for (size_t i = 0; i < cache_count; i++)
+    {
+        const kestrel_physical_locator_obs_obj *existing = &builder->physical_locator_store.data[i];
+
+        if (existing->reporting_source.value == reporting_source_id.value &&
+            existing->physical_id.value == physical_observation_id.value)
+        {
+            if (kestrel_locator_values_equal(&existing->description.value, &physical_locator_descriptor->value))
+            {
+                return KESTREL_STATUS_SUCCESS;
+            }
+        }
+    }
+
+
+    if (cache_count == SIZE_MAX)
+    {
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
+    }
+
+    size_t required_count = cache_count + 1;
+
+
+    growth_output result = kestrel_growth_helper(builder->physical_locator_store.data,
+                                                 builder->physical_locator_store.capacity,
+                                                 required_count,
+                                                 sizeof(kestrel_physical_locator_obs_obj));
+
+
+    if (result.status != KESTREL_STATUS_SUCCESS)
+    {
+        return result.status;
+    }
+
+    builder->physical_locator_store.data = result.data;
+    builder->physical_locator_store.capacity = result.capacity;
+
+    builder->physical_locator_store.data[builder->physical_locator_store.count] = obj_to_insert;
+
+    builder->physical_locator_store.count = required_count;
+
+    return KESTREL_STATUS_SUCCESS;
+}
+
+
+kestrel_status_t kestrel_topology_builder_register_execution_locator(
+    kestrel_topology_builder_t *builder,
+    kestrel_discovery_source_id_t reporting_source_id,
+    kestrel_execution_observation_id_t execution_observation_id,
+    const kestrel_execution_locator_descriptor_t *execution_locator_descriptor)
+{
+    if (builder == NULL || execution_locator_descriptor == NULL)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (reporting_source_id.value == 0 || reporting_source_id.value > builder->sources_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (execution_observation_id.value == 0 ||
+        execution_observation_id.value > builder->execution_observation_store.count)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_discovery_source_id_t execution_source =
+        builder->execution_observation_store.data[execution_observation_id.value - 1].reporting_source;
+
+    if (execution_source.value != reporting_source_id.value)
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    if ((!kestrel_locator_value_is_valid(&execution_locator_descriptor->value)))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    kestrel_discovery_source_kind_t source_kind = builder->sources_store.data[reporting_source_id.value - 1].kind;
+
+    if (!kestrel_locator_source_kind_is_valid(execution_locator_descriptor->value.kind, source_kind))
+    {
+        return KESTREL_STATUS_INVALID_ARGUMENT;
+    }
+
+    size_t cache_count = builder->execution_locator_store.count;
+    kestrel_execution_locator_obs_obj obj_to_insert = {0};
+
+
+    obj_to_insert.description.value.kind = execution_locator_descriptor->value.kind;
+    switch (obj_to_insert.description.value.kind)
+    {
+    case KESTREL_LOCATOR_KIND_PCI_BDF:
+        obj_to_insert.description.value.address.pci_bdf_locator.bus =
+            execution_locator_descriptor->value.address.pci_bdf_locator.bus;
+
+        obj_to_insert.description.value.address.pci_bdf_locator.domain =
+            execution_locator_descriptor->value.address.pci_bdf_locator.domain;
+
+        obj_to_insert.description.value.address.pci_bdf_locator.device =
+            execution_locator_descriptor->value.address.pci_bdf_locator.device;
+
+        obj_to_insert.description.value.address.pci_bdf_locator.function =
+            execution_locator_descriptor->value.address.pci_bdf_locator.function;
+
+        break;
+
+    case KESTREL_LOCATOR_KIND_LINUX_DRM_DEVICE:
+        obj_to_insert.description.value.address.drm_locator.node_kind =
+            execution_locator_descriptor->value.address.drm_locator.node_kind;
+
+        obj_to_insert.description.value.address.drm_locator.major =
+            execution_locator_descriptor->value.address.drm_locator.major;
+
+        obj_to_insert.description.value.address.drm_locator.minor =
+            execution_locator_descriptor->value.address.drm_locator.minor;
+
+        break;
+
+    default:
+        break;
+    }
+
+    obj_to_insert.execution_id = execution_observation_id;
+    obj_to_insert.reporting_source = reporting_source_id;
+
+    for (size_t i = 0; i < cache_count; i++)
+    {
+        const kestrel_execution_locator_obs_obj *existing = &builder->execution_locator_store.data[i];
+
+        if (existing->reporting_source.value == reporting_source_id.value &&
+            existing->execution_id.value == execution_observation_id.value)
+        {
+            if (kestrel_locator_values_equal(&existing->description.value, &execution_locator_descriptor->value))
+            {
+                return KESTREL_STATUS_SUCCESS;
+            }
+        }
+    }
+
+
+    if (cache_count == SIZE_MAX)
+    {
+        return KESTREL_STATUS_LIMIT_EXCEEDED;
+    }
+
+    size_t required_count = cache_count + 1;
+
+
+    growth_output result = kestrel_growth_helper(builder->execution_locator_store.data,
+                                                 builder->execution_locator_store.capacity,
+                                                 required_count,
+                                                 sizeof(kestrel_execution_locator_obs_obj));
+
+
+    if (result.status != KESTREL_STATUS_SUCCESS)
+    {
+        return result.status;
+    }
+
+    builder->execution_locator_store.data = result.data;
+    builder->execution_locator_store.capacity = result.capacity;
+
+    builder->execution_locator_store.data[builder->execution_locator_store.count] = obj_to_insert;
+
+    builder->execution_locator_store.count = required_count;
+
+    return KESTREL_STATUS_SUCCESS;
+}
+
+
 void kestrel_runtime_topology_destroy(kestrel_runtime_topology_t **topology)
 {
     if (topology == NULL)
@@ -1444,19 +2175,4 @@ void kestrel_runtime_topology_destroy(kestrel_runtime_topology_t **topology)
     free(*topology);
 
     *topology = NULL;
-}
-
-int main(void)
-{
-    kestrel_source_descriptor_t source1;
-    kestrel_source_descriptor_t source2;
-    kestrel_source_descriptor_t source3;
-
-    source1.kind = KESTREL_DISCOVERY_SOURCE_HOST_CPU;
-    source2.kind = KESTREL_DISCOVERY_SOURCE_INVALID;
-    source3.kind = (kestrel_discovery_source_kind_t)99;
-
-    printf("%d\n", kestrel_source_kind_is_valid(source1.kind));
-    printf("%d\n", kestrel_source_kind_is_valid(source2.kind));
-    printf("%d\n", kestrel_source_kind_is_valid(source3.kind));
 }
